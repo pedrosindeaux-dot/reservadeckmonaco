@@ -1,27 +1,34 @@
 # Reserva do Deck · Edifício Mônaco
 
-Sistema estático de agendamento do deck (sábados, domingos e feriados nacionais + Ceará).
+Agendamento do deck (sábados, domingos e feriados nacionais + Ceará) com **acesso restrito a moradores aprovados**.
+
+- Site: https://pedrosindeaux-dot.github.io/reservadeckmonaco/
+- Administração: https://pedrosindeaux-dot.github.io/reservadeckmonaco/admin.html
+- API: https://reservadeckmonaco-api.pedrosindeaux.workers.dev (Cloudflare Worker + D1)
+
+## Como funciona
+1. O morador se **cadastra** (nome, apartamento, telefone e senha). Só existe **1 cadastro por apartamento**.
+2. O cadastro fica **pendente** até o administrador **aprovar** no painel.
+3. Aprovado, o morador entra com **apartamento + senha** e reserva/cancela **apenas em nome do próprio apartamento**.
+4. O **administrador** só gerencia cadastros (aprovar, recusar, bloquear, reativar, excluir) — **não faz reservas**.
+
+Senha esquecida ou mudança de morador: o administrador **exclui** o cadastro do apartamento e o morador se cadastra de novo.
 
 ## Arquivos
 | Arquivo | Função |
 |---|---|
-| `index.html` | Estrutura da página e modais |
-| `style.css` | Visual responsivo (mobile e desktop) |
-| `feriados.js` | Cálculo de feriados fixos e móveis (Páscoa) para qualquer ano |
-| `storage.js` | Camada de dados: `localStorage` hoje, API REST amanhã |
-| `script.js` | Regras (apartamentos, 15 dias, cancelamento) e interface |
+| `index.html` / `script.js` | Login, cadastro e calendário do morador |
+| `admin.html` / `admin.js` | Painel do administrador |
+| `api.js` | Cliente da API (URL do Worker, tokens de sessão) |
+| `ui.js` | Avisos, máscaras e validações compartilhadas |
+| `feriados.js` | Feriados fixos e móveis (Páscoa) para qualquer ano |
+| `style.css` | Visual responsivo |
+| `backend/` | Worker (API), esquema do banco e configuração |
 
-## Publicar no GitHub Pages
-1. Envie os arquivos para a raiz do repositório `reservadeckmonaco`.
-2. *Settings → Pages → Deploy from a branch → `main` / `(root)`*.
-3. Acesse `https://pedrosindeaux-dot.github.io/reservadeckmonaco/`.
+## Segurança
+- Senhas guardadas só como hash (PBKDF2-SHA256 com sal); o telefone só aparece para o administrador.
+- Sessões por token aleatório (morador: 30 dias; administrador: 12 horas).
+- 5 senhas erradas seguidas travam o login daquela conta por 15 minutos.
+- Todas as regras (dias liberados, 15 dias, 1 reserva por data, dono da reserva) são conferidas no servidor.
 
-## Ajustes rápidos
-- **Intervalo / antecedência:** `CONFIG` no topo de `script.js`.
-- **Carnaval e Cinzas:** `Feriados.configurar({ incluirCarnaval: false })`.
-- **Data extra (ponto facultativo):** `Feriados.adicionarExtra('2026-12-24', 'Véspera de Natal')`.
-
-## Dados compartilhados (backend)
-Sem `CONFIG.apiUrl`, cada reserva fica salva **só no navegador de quem reservou**.
-Para todos os moradores verem as mesmas reservas, publique o Worker da pasta `backend/`
-(Cloudflare Worker + D1) seguindo `backend/README.md` e coloque a URL dele em `CONFIG.apiUrl`.
+Publicação automática: cada `push` na `main` atualiza o GitHub Pages (site) e a Cloudflare (pasta `backend/`).

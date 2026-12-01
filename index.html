@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Reserva do Deck · Edifício Mônaco</title>
-  <meta name="description" content="Agendamento do deck do Edifício Mônaco: sábados, domingos e feriados.">
+  <meta name="robots" content="noindex, nofollow">
   <meta name="theme-color" content="#0b2239">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b2239'/%3E%3Cpath d='M12 40h40M12 47h40M12 54h40' stroke='%23d59a5b' stroke-width='4' stroke-linecap='round'/%3E%3Ccircle cx='44' cy='20' r='8' fill='%23f3c46b'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -12,27 +12,105 @@
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body class="carregando-app">
   <header class="topo">
     <div class="topo__conteudo">
-      <div class="topo__marca">
-        <span class="topo__logo" aria-hidden="true">
-          <svg viewBox="0 0 64 64" width="44" height="44">
-            <circle cx="44" cy="20" r="9" fill="#f3c46b"/>
-            <path d="M8 40h48M8 47h48M8 54h48" stroke="#d59a5b" stroke-width="4" stroke-linecap="round"/>
-          </svg>
-        </span>
-        <div>
-          <p class="topo__sup">Edifício Mônaco</p>
-          <h1>Reserva do Deck</h1>
+      <div class="topo__linha">
+        <div class="topo__marca">
+          <span class="topo__logo" aria-hidden="true">
+            <svg viewBox="0 0 64 64" width="44" height="44">
+              <circle cx="44" cy="20" r="9" fill="#f3c46b"/>
+              <path d="M8 40h48M8 47h48M8 54h48" stroke="#d59a5b" stroke-width="4" stroke-linecap="round"/>
+            </svg>
+          </span>
+          <div>
+            <p class="topo__sup">Edifício Mônaco</p>
+            <h1>Reserva do Deck</h1>
+          </div>
+        </div>
+        <div id="usuario" class="usuario" hidden>
+          <div class="usuario__info">
+            <strong id="usuario-nome"></strong>
+            <span id="usuario-apto"></span>
+          </div>
+          <button id="btn-sair" class="btn-sair" type="button">Sair</button>
         </div>
       </div>
       <p class="topo__desc">Sábados, domingos e feriados · 1 reserva por apartamento a cada 15 dias</p>
     </div>
   </header>
 
-  <main class="layout">
-    <!-- Calendário -->
+  <!-- ===================== Acesso (login / cadastro) ===================== -->
+  <main id="tela-acesso" class="acesso" hidden>
+    <section class="card acesso__card">
+      <div class="abas" role="tablist">
+        <button class="aba aba--ativa" role="tab" aria-selected="true" data-aba="entrar" type="button">Entrar</button>
+        <button class="aba" role="tab" aria-selected="false" data-aba="cadastrar" type="button">Cadastrar</button>
+      </div>
+
+      <form id="form-entrar" class="painel-aba" novalidate>
+        <p class="dica">Acesso exclusivo para moradores com cadastro aprovado pela administração.</p>
+        <div class="campo">
+          <label for="entrar-apto">Apartamento</label>
+          <input id="entrar-apto" inputmode="numeric" autocomplete="username" maxlength="3" placeholder="Ex.: 101" list="lista-aptos">
+          <p class="campo__msg"></p>
+        </div>
+        <div class="campo">
+          <label for="entrar-senha">Senha</label>
+          <input id="entrar-senha" type="password" autocomplete="current-password" maxlength="72">
+          <p class="campo__msg"></p>
+        </div>
+        <div id="entrar-alerta" class="alerta" role="alert" hidden></div>
+        <button id="entrar-btn" class="btn btn--primario btn--bloco" type="submit">Entrar</button>
+        <p class="dica dica--centro">Ainda não tem cadastro? <button type="button" class="btn-link" data-ir-aba="cadastrar">Cadastre seu apartamento</button></p>
+      </form>
+
+      <form id="form-cadastrar" class="painel-aba" novalidate hidden>
+        <p class="dica">Cada apartamento pode ter <strong>um único cadastro</strong>. Depois de enviar, aguarde a aprovação da administração.</p>
+        <div class="campo">
+          <label for="cad-nome">Nome completo</label>
+          <input id="cad-nome" autocomplete="name" maxlength="60" placeholder="Seu nome">
+          <p class="campo__msg"></p>
+        </div>
+        <div class="campo-duplo">
+          <div class="campo">
+            <label for="cad-apto">Apartamento</label>
+            <input id="cad-apto" inputmode="numeric" autocomplete="off" maxlength="3" placeholder="Ex.: 101" list="lista-aptos">
+            <p class="campo__msg"></p>
+          </div>
+          <div class="campo">
+            <label for="cad-tel">Telefone (WhatsApp)</label>
+            <input id="cad-tel" type="tel" inputmode="tel" autocomplete="tel" maxlength="15" placeholder="(85) 99999-9999">
+            <p class="campo__msg"></p>
+          </div>
+        </div>
+        <div class="campo-duplo">
+          <div class="campo">
+            <label for="cad-senha">Crie uma senha</label>
+            <input id="cad-senha" type="password" autocomplete="new-password" maxlength="72" placeholder="Mínimo 6 caracteres">
+            <p class="campo__msg"></p>
+          </div>
+          <div class="campo">
+            <label for="cad-senha2">Repita a senha</label>
+            <input id="cad-senha2" type="password" autocomplete="new-password" maxlength="72">
+            <p class="campo__msg"></p>
+          </div>
+        </div>
+        <div id="cadastrar-alerta" class="alerta" role="alert" hidden></div>
+        <button id="cadastrar-btn" class="btn btn--primario btn--bloco" type="submit">Enviar cadastro</button>
+      </form>
+
+      <div id="cadastro-enviado" class="sucesso-box" hidden>
+        <div class="sucesso-box__icone" aria-hidden="true">✓</div>
+        <h2>Cadastro enviado!</h2>
+        <p>A administração vai conferir seus dados. Assim que for aprovado, você poderá entrar com seu <strong>apartamento</strong> e <strong>senha</strong>.</p>
+        <button type="button" class="btn btn--fantasma" data-ir-aba="entrar">Voltar para o login</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- ===================== Aplicativo (morador logado) ===================== -->
+  <main id="app" class="layout" hidden>
     <section class="card calendario" aria-labelledby="titulo-mes">
       <div class="calendario__nav">
         <button id="btn-anterior" class="btn-icone" type="button" aria-label="Mês anterior">
@@ -55,44 +133,47 @@
       <ul class="legenda" aria-label="Legenda">
         <li><span class="legenda__cor legenda__cor--livre"></span>Disponível</li>
         <li><span class="legenda__cor legenda__cor--feriado"></span>Feriado disponível</li>
+        <li><span class="legenda__cor legenda__cor--minha"></span>Sua reserva</li>
         <li><span class="legenda__cor legenda__cor--reservada"></span>Reservado</li>
         <li><span class="legenda__cor legenda__cor--bloqueada"></span>Dia útil (bloqueado)</li>
         <li><span class="legenda__cor legenda__cor--passada"></span>Passado</li>
       </ul>
     </section>
 
-    <!-- Lateral -->
     <aside class="lateral">
       <section class="card">
         <h2 class="card__titulo">Próximas reservas</h2>
         <ul id="lista-proximas" class="proximas"></ul>
       </section>
-
       <section class="card">
         <h2 class="card__titulo">Feriados do mês</h2>
         <ul id="lista-feriados" class="feriados"></ul>
       </section>
-
       <section class="card card--regras">
         <h2 class="card__titulo">Como funciona</h2>
         <ol class="regras">
           <li>Toque em uma data <strong>disponível</strong> (sábado, domingo ou feriado).</li>
-          <li>Informe o <strong>apartamento</strong> e um <strong>telefone</strong>.</li>
+          <li>Confirme a reserva para o seu apartamento.</li>
           <li>Cada apartamento pode reservar <strong>1 vez a cada 15 dias</strong>.</li>
-          <li>Para <strong>cancelar</strong>, toque na data reservada e confirme o mesmo apartamento e telefone.</li>
+          <li>Para <strong>cancelar</strong>, toque na sua reserva no calendário.</li>
         </ol>
       </section>
     </aside>
   </main>
 
+  <div id="tela-carregando" class="tela-carregando" aria-live="polite">
+    <span class="girador" aria-hidden="true"></span>
+    <p>Carregando…</p>
+  </div>
+
   <footer class="rodape">
     <p>Edifício Mônaco · Fortaleza/CE</p>
-    <p class="rodape__nota" id="nota-armazenamento"></p>
+    <p class="rodape__nota"><a href="admin.html">Área do administrador</a></p>
   </footer>
 
   <datalist id="lista-aptos"></datalist>
 
-  <!-- Modal: nova reserva -->
+  <!-- Modal: confirmar reserva -->
   <dialog id="modal-reserva" class="modal" aria-labelledby="reserva-titulo">
     <form id="form-reserva" novalidate>
       <header class="modal__topo">
@@ -103,24 +184,10 @@
         </div>
         <button type="button" class="btn-icone btn-icone--suave" data-fechar aria-label="Fechar">✕</button>
       </header>
-
       <div class="modal__corpo">
-        <div class="campo">
-          <label for="reserva-apto">Número do apartamento</label>
-          <input id="reserva-apto" name="apartamento" list="lista-aptos" inputmode="numeric" autocomplete="off"
-                 maxlength="3" placeholder="Ex.: 101" required>
-          <p class="campo__msg" aria-live="polite"></p>
-        </div>
-        <div class="campo">
-          <label for="reserva-tel">Telefone (WhatsApp)</label>
-          <input id="reserva-tel" name="telefone" type="tel" inputmode="tel" autocomplete="tel"
-                 maxlength="15" placeholder="(85) 99999-9999" required>
-          <p class="campo__msg" aria-live="polite"></p>
-        </div>
-        <p class="dica">O telefone não aparece para ninguém — serve só para confirmar sua identidade se você quiser cancelar.</p>
+        <p class="confirmacao">Reservar esta data para o <strong id="reserva-apto"></strong>?</p>
         <div id="reserva-alerta" class="alerta" role="alert" hidden></div>
       </div>
-
       <footer class="modal__acoes">
         <button type="button" class="btn btn--fantasma" data-fechar>Voltar</button>
         <button type="submit" id="reserva-confirmar" class="btn btn--primario">Confirmar reserva</button>
@@ -128,38 +195,24 @@
     </form>
   </dialog>
 
-  <!-- Modal: data reservada / cancelamento -->
-  <dialog id="modal-cancelar" class="modal" aria-labelledby="cancelar-titulo">
-    <form id="form-cancelar" novalidate>
-      <header class="modal__topo modal__topo--ocupado">
+  <!-- Modal: data reservada -->
+  <dialog id="modal-detalhe" class="modal" aria-labelledby="detalhe-titulo">
+    <form id="form-detalhe" novalidate>
+      <header id="detalhe-topo" class="modal__topo modal__topo--ocupado">
         <div>
-          <p class="modal__sup" id="cancelar-titulo">Data reservada</p>
-          <h3 id="cancelar-data" class="modal__data"></h3>
-          <span id="cancelar-apto-reservado" class="tag tag--reservada"></span>
+          <p class="modal__sup" id="detalhe-titulo">Data reservada</p>
+          <h3 id="detalhe-data" class="modal__data"></h3>
+          <span id="detalhe-apto" class="tag tag--reservada"></span>
         </div>
         <button type="button" class="btn-icone btn-icone--suave" data-fechar aria-label="Fechar">✕</button>
       </header>
-
       <div class="modal__corpo">
-        <p id="cancelar-info" class="dica"></p>
-        <div id="cancelar-campos">
-          <div class="campo">
-            <label for="cancelar-apto">Seu apartamento</label>
-            <input id="cancelar-apto" name="apartamento" inputmode="numeric" autocomplete="off" maxlength="3" placeholder="Ex.: 101">
-            <p class="campo__msg" aria-live="polite"></p>
-          </div>
-          <div class="campo">
-            <label for="cancelar-tel">Telefone usado na reserva</label>
-            <input id="cancelar-tel" name="telefone" type="tel" inputmode="tel" autocomplete="tel" maxlength="15" placeholder="(85) 99999-9999">
-            <p class="campo__msg" aria-live="polite"></p>
-          </div>
-        </div>
-        <div id="cancelar-alerta" class="alerta" role="alert" hidden></div>
+        <p id="detalhe-info" class="dica"></p>
+        <div id="detalhe-alerta" class="alerta" role="alert" hidden></div>
       </div>
-
       <footer class="modal__acoes">
         <button type="button" class="btn btn--fantasma" data-fechar>Fechar</button>
-        <button type="submit" id="cancelar-confirmar" class="btn btn--perigo">Cancelar reserva</button>
+        <button type="submit" id="detalhe-cancelar" class="btn btn--perigo">Cancelar minha reserva</button>
       </footer>
     </form>
   </dialog>
@@ -167,7 +220,8 @@
   <div id="toasts" class="toasts"></div>
 
   <script src="feriados.js"></script>
-  <script src="storage.js"></script>
+  <script src="api.js"></script>
+  <script src="ui.js"></script>
   <script src="script.js"></script>
 </body>
 </html>

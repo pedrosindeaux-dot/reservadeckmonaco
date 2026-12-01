@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Administração · Deck do Edifício Mônaco</title>
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#0b2239">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b2239'/%3E%3Cpath d='M12 40h40M12 47h40M12 54h40' stroke='%23d59a5b' stroke-width='4' stroke-linecap='round'/%3E%3Ccircle cx='44' cy='20' r='8' fill='%23f3c46b'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="pagina-admin carregando-app">
+  <header class="topo topo--admin">
+    <div class="topo__conteudo">
+      <div class="topo__linha">
+        <div class="topo__marca">
+          <span class="topo__logo" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="30" height="30"><path d="M12 2l8 3v6c0 5-3.4 9.4-8 11-4.6-1.6-8-6-8-11V5l8-3z" fill="none" stroke="#f3c46b" stroke-width="2" stroke-linejoin="round"/><path d="M8.5 12l2.5 2.5 4.5-5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </span>
+          <div>
+            <p class="topo__sup">Edifício Mônaco · Deck</p>
+            <h1>Administração</h1>
+          </div>
+        </div>
+        <div id="usuario" class="usuario" hidden>
+          <div class="usuario__info">
+            <strong id="usuario-nome">Administrador</strong>
+            <button id="btn-trocar-senha" class="btn-link btn-link--claro" type="button">Trocar senha</button>
+          </div>
+          <button id="btn-sair" class="btn-sair" type="button">Sair</button>
+        </div>
+      </div>
+      <p class="topo__desc">Aprovação e controle dos cadastros de moradores</p>
+    </div>
+  </header>
+
+  <!-- Login -->
+  <main id="tela-acesso" class="acesso" hidden>
+    <section class="card acesso__card">
+      <h2 class="acesso__titulo">Acesso administrativo</h2>
+      <form id="form-login" novalidate>
+        <div class="campo">
+          <label for="login-usuario">Usuário</label>
+          <input id="login-usuario" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="40">
+          <p class="campo__msg"></p>
+        </div>
+        <div class="campo">
+          <label for="login-senha">Senha</label>
+          <input id="login-senha" type="password" autocomplete="current-password" maxlength="72">
+          <p class="campo__msg"></p>
+        </div>
+        <div id="login-alerta" class="alerta" role="alert" hidden></div>
+        <button id="login-btn" class="btn btn--primario btn--bloco" type="submit">Entrar</button>
+      </form>
+      <p class="dica dica--centro"><a href="./">← Voltar para as reservas</a></p>
+    </section>
+  </main>
+
+  <!-- Painel -->
+  <main id="app" class="painel" hidden>
+    <section class="resumo">
+      <button class="resumo__item resumo__item--pendente" data-filtro="pendente" type="button">
+        <span id="cont-pendente" class="resumo__num">0</span><span>Pendentes</span>
+      </button>
+      <button class="resumo__item resumo__item--aprovado" data-filtro="aprovado" type="button">
+        <span id="cont-aprovado" class="resumo__num">0</span><span>Aprovados</span>
+      </button>
+      <button class="resumo__item resumo__item--bloqueado" data-filtro="bloqueado" type="button">
+        <span id="cont-bloqueado" class="resumo__num">0</span><span>Bloqueados</span>
+      </button>
+      <button class="resumo__item resumo__item--livre" data-filtro="sem" type="button">
+        <span id="cont-sem" class="resumo__num">0</span><span>Aptos sem cadastro</span>
+      </button>
+    </section>
+
+    <section class="card">
+      <div class="barra">
+        <div class="filtros" role="tablist">
+          <button class="filtro filtro--ativo" data-filtro="todos" type="button">Todos</button>
+          <button class="filtro" data-filtro="pendente" type="button">Pendentes</button>
+          <button class="filtro" data-filtro="aprovado" type="button">Aprovados</button>
+          <button class="filtro" data-filtro="bloqueado" type="button">Bloqueados</button>
+          <button class="filtro" data-filtro="sem" type="button">Sem cadastro</button>
+        </div>
+        <div class="barra__direita">
+          <input id="busca" class="busca" type="search" placeholder="Buscar nome ou apto…" aria-label="Buscar">
+          <button id="btn-atualizar" class="btn-icone" type="button" aria-label="Atualizar lista" title="Atualizar">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+        </div>
+      </div>
+      <ul id="lista" class="lista-moradores" aria-live="polite"></ul>
+    </section>
+  </main>
+
+  <div id="tela-carregando" class="tela-carregando">
+    <span class="girador" aria-hidden="true"></span>
+    <p>Carregando…</p>
+  </div>
+
+  <footer class="rodape">
+    <p>Edifício Mônaco · Fortaleza/CE</p>
+    <p class="rodape__nota">O acesso administrativo não faz reservas — apenas gerencia cadastros.</p>
+  </footer>
+
+  <!-- Modal: confirmação -->
+  <dialog id="modal-confirmar" class="modal" aria-labelledby="confirmar-titulo">
+    <form id="form-confirmar" novalidate>
+      <header id="confirmar-topo" class="modal__topo">
+        <div>
+          <p class="modal__sup">Confirmar ação</p>
+          <h3 id="confirmar-titulo" class="modal__data"></h3>
+        </div>
+        <button type="button" class="btn-icone btn-icone--suave" data-fechar aria-label="Fechar">✕</button>
+      </header>
+      <div class="modal__corpo">
+        <p id="confirmar-texto" class="confirmacao"></p>
+        <div id="confirmar-alerta" class="alerta" role="alert" hidden></div>
+      </div>
+      <footer class="modal__acoes">
+        <button type="button" class="btn btn--fantasma" data-fechar>Voltar</button>
+        <button type="submit" id="confirmar-btn" class="btn btn--primario">Confirmar</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- Modal: trocar senha -->
+  <dialog id="modal-senha" class="modal" aria-labelledby="senha-titulo">
+    <form id="form-senha" novalidate>
+      <header class="modal__topo">
+        <div>
+          <p class="modal__sup">Segurança</p>
+          <h3 id="senha-titulo" class="modal__data">Trocar senha do administrador</h3>
+        </div>
+        <button type="button" class="btn-icone btn-icone--suave" data-fechar aria-label="Fechar">✕</button>
+      </header>
+      <div class="modal__corpo">
+        <div class="campo">
+          <label for="senha-atual">Senha atual</label>
+          <input id="senha-atual" type="password" autocomplete="current-password" maxlength="72">
+          <p class="campo__msg"></p>
+        </div>
+        <div class="campo">
+          <label for="senha-nova">Nova senha</label>
+          <input id="senha-nova" type="password" autocomplete="new-password" maxlength="72" placeholder="Mínimo 8 caracteres">
+          <p class="campo__msg"></p>
+        </div>
+        <div class="campo">
+          <label for="senha-nova2">Repita a nova senha</label>
+          <input id="senha-nova2" type="password" autocomplete="new-password" maxlength="72">
+          <p class="campo__msg"></p>
+        </div>
+        <div id="senha-alerta" class="alerta" role="alert" hidden></div>
+      </div>
+      <footer class="modal__acoes">
+        <button type="button" class="btn btn--fantasma" data-fechar>Voltar</button>
+        <button type="submit" id="senha-btn" class="btn btn--primario">Salvar nova senha</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <div id="toasts" class="toasts"></div>
+
+  <script src="api.js"></script>
+  <script src="ui.js"></script>
+  <script src="admin.js"></script>
+</body>
+</html>

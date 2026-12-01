@@ -1,41 +1,28 @@
 /* ==========================================================================
-   script.js — Lógica e interface
+   script.js — Área do morador (login, cadastro e calendário)
    Edifício Mônaco · Reserva do Deck
-   Depende de: feriados.js (window.Feriados) e storage.js (window.DeckStore)
+   Depende de: feriados.js, api.js, ui.js
    ========================================================================== */
 (function () {
   'use strict';
 
-  /* ------------------------------------------------------------------------
-   * Configuração
-   * ---------------------------------------------------------------------- */
   const CONFIG = {
-    intervaloDias: 15,      // 1 reserva por apartamento a cada 15 dias
-    mesesAntecedencia: 12,  // até quantos meses à frente se pode reservar
-    apiUrl: 'https://reservadeckmonaco-api.pedrosindeaux.workers.dev',         // ex.: 'https://reservas-monaco.SEU-USUARIO.workers.dev'
+    intervaloDias: 15,
+    mesesAntecedencia: 12,
   };
 
-  /* ------------------------------------------------------------------------
-   * Apartamentos válidos — 6 colunas × 5 pisos
-   *   Coluna N: 1N (térreo), 10N, 20N, 30N, 40N
-   * ---------------------------------------------------------------------- */
-  const APARTAMENTOS = (() => {
-    const lista = [];
-    for (let col = 1; col <= 6; col++) {
-      lista.push(`1${col}`);
-      for (let andar = 1; andar <= 4; andar++) lista.push(`${andar}0${col}`);
-    }
-    return lista;
-  })();
-  const APTOS_VALIDOS = new Set(APARTAMENTOS);
+  const { Morador, ErroApi } = DeckApi;
+  const {
+    escapar, validarApto, validarTelefone, toast, erroCampo, okCampo,
+    limparForm, alerta, carregando, aplicarMascaras, ligarModais,
+  } = UI;
 
   /* ------------------------------------------------------------------------
-   * Utilitários de data (chaves 'AAAA-MM-DD' em horário local)
+   * Datas (chaves 'AAAA-MM-DD', horário local)
    * ---------------------------------------------------------------------- */
   const pad = (n) => String(n).padStart(2, '0');
   const chave = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   const deChave = (k) => { const [a, m, d] = k.split('-').map(Number); return new Date(a, m - 1, d); };
-  // Número absoluto do dia (UTC) — imune a horário de verão
   const diaAbs = (k) => { const [a, m, d] = k.split('-').map(Number); return Date.UTC(a, m - 1, d) / 86400000; };
   const somarDias = (k, n) => { const d = deChave(k); d.setDate(d.getDate() + n); return chave(d); };
   const hojeKey = () => chave(new Date());
@@ -48,80 +35,11 @@
     return chave(new Date(h.getFullYear(), h.getMonth() + CONFIG.mesesAntecedencia + 1, 0));
   };
 
-  const escapar = (s) => String(s).replace(/[&<>"']/g, (c) =>
-    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-
-  /* ------------------------------------------------------------------------
-   * Validações
-   * ---------------------------------------------------------------------- */
-  const somenteDigitos = (v) => String(v || '').replace(/\D/g, '');
-
-  function validarApto(valor) {
-    const bruto = String(valor || '').trim();
-    const apto = somenteDigitos(bruto).replace(/^0+/, '');
-    if (!bruto) return { ok: false, msg: 'Informe o número do apartamento.' };
-    if (!/^\d+$/.test(bruto) || !APTOS_VALIDOS.has(apto)) {
-      return { ok: false, msg: `O apartamento "${bruto}" não existe no Edifício Mônaco. Use, por exemplo: 11, 101, 205 ou 406.` };
-    }
-    return { ok: true, valor: apto };
-  }
-
-  function mascararTelefone(valor) {
-    const d = somenteDigitos(valor).slice(0, 11);
-    if (d.length === 0) return '';
-    if (d.length <= 2) return `(${d}`;
-    if (d.length <= 6) return `(${d.slice(0, 2)}) ${d.slice(2)}`;
-    if (d.length <= 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
-    return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
-  }
-
-  function validarTelefone(valor) {
-    const d = somenteDigitos(valor);
-    if (!d) return { ok: false, msg: 'Informe um telefone para contato.' };
-    if (d.length !== 10 && d.length !== 11) return { ok: false, msg: 'Telefone incompleto. Use DDD + número, ex.: (85) 99999-9999.' };
-    if (!/^[1-9]{2}/.test(d)) return { ok: false, msg: 'DDD inválido.' };
-    if (d.length === 11 && d[2] !== '9') return { ok: false, msg: 'Celular deve começar com 9 após o DDD.' };
-    if (d.length === 10 && !/[2-5]/.test(d[2])) return { ok: false, msg: 'Para celular, inclua o 9 na frente do número.' };
-    if (/^(\d)\1+$/.test(d.slice(2))) return { ok: false, msg: 'Telefone inválido.' };
-    return { ok: true, valor: d };
-  }
-
-  /* ------------------------------------------------------------------------
-   * Credencial = hash(apto + telefone). O telefone nunca é salvo em texto.
-   * Obs.: é ofuscação para não expor o número; segurança de verdade exige
-   * que a conferência seja feita num backend (ver storage.js).
-   * ---------------------------------------------------------------------- */
-  function cyrb53(str, seed = 0) {
-    let h1 = 0xdeadbeef ^ seed, h2 = 0x41c6ce57 ^ seed;
-    for (let i = 0; i < str.length; i++) {
-      const ch = str.charCodeAt(i);
-      h1 = Math.imul(h1 ^ ch, 2654435761);
-      h2 = Math.imul(h2 ^ ch, 1597334677);
-    }
-    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
-    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
-    return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16);
-  }
-
-  async function gerarCredencial(apto, telefone, referencia) {
-    const texto = `monaco-deck|${apto}|${telefone}`;
-    // Com API, sempre SHA-256 (o servidor exige; GitHub Pages é HTTPS, então crypto.subtle existe)
-    const usarFallback = !CONFIG.apiUrl &&
-      ((referencia && referencia.startsWith('h53:')) || !(window.crypto && crypto.subtle));
-    if (usarFallback) return 'h53:' + cyrb53(texto);
-    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(texto));
-    return 'sha256:' + [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
-  }
-
-  const gerarId = () =>
-    (window.crypto && crypto.randomUUID) ? crypto.randomUUID()
-      : Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
-
   /* ------------------------------------------------------------------------
    * Estado
    * ---------------------------------------------------------------------- */
-  const store = DeckStore.criar({ apiUrl: CONFIG.apiUrl });
   const estado = {
+    morador: null,            // { nome, apartamento }
     reservas: [],
     porData: new Map(),
     ano: 0,
@@ -130,34 +48,195 @@
     reservaSelecionada: null,
   };
 
-  async function recarregar() {
-    estado.reservas = await store.listar();
-    estado.porData = new Map(estado.reservas.map((r) => [r.data, r]));
+  const $ = (s) => document.querySelector(s);
+  const el = {
+    carregandoTela: $('#tela-carregando'),
+    acesso: $('#tela-acesso'),
+    app: $('#app'),
+    usuario: $('#usuario'),
+    usuarioNome: $('#usuario-nome'),
+    usuarioApto: $('#usuario-apto'),
+    sair: $('#btn-sair'),
+
+    formEntrar: $('#form-entrar'),
+    entrarApto: $('#entrar-apto'),
+    entrarSenha: $('#entrar-senha'),
+    entrarAlerta: $('#entrar-alerta'),
+    entrarBtn: $('#entrar-btn'),
+
+    formCadastrar: $('#form-cadastrar'),
+    cadNome: $('#cad-nome'),
+    cadApto: $('#cad-apto'),
+    cadTel: $('#cad-tel'),
+    cadSenha: $('#cad-senha'),
+    cadSenha2: $('#cad-senha2'),
+    cadAlerta: $('#cadastrar-alerta'),
+    cadBtn: $('#cadastrar-btn'),
+    cadEnviado: $('#cadastro-enviado'),
+
+    grade: $('#grade'),
+    titulo: $('#titulo-mes'),
+    anterior: $('#btn-anterior'),
+    proximo: $('#btn-proximo'),
+    hoje: $('#btn-hoje'),
+    proximas: $('#lista-proximas'),
+    feriadosMes: $('#lista-feriados'),
+
+    modalReserva: $('#modal-reserva'),
+    formReserva: $('#form-reserva'),
+    reservaData: $('#reserva-data'),
+    reservaTag: $('#reserva-tag'),
+    reservaApto: $('#reserva-apto'),
+    reservaAlerta: $('#reserva-alerta'),
+    reservaBtn: $('#reserva-confirmar'),
+
+    modalDetalhe: $('#modal-detalhe'),
+    formDetalhe: $('#form-detalhe'),
+    detalheTopo: $('#detalhe-topo'),
+    detalheTitulo: $('#detalhe-titulo'),
+    detalheData: $('#detalhe-data'),
+    detalheApto: $('#detalhe-apto'),
+    detalheInfo: $('#detalhe-info'),
+    detalheAlerta: $('#detalhe-alerta'),
+    detalheCancelar: $('#detalhe-cancelar'),
+  };
+
+  /* ------------------------------------------------------------------------
+   * Telas
+   * ---------------------------------------------------------------------- */
+  function mostrarTela(qual) {
+    document.body.classList.remove('carregando-app');
+    el.carregandoTela.hidden = qual !== 'carregando';
+    el.acesso.hidden = qual !== 'acesso';
+    el.app.hidden = qual !== 'app';
+    el.usuario.hidden = qual !== 'app';
+  }
+
+  function trocarAba(aba) {
+    document.querySelectorAll('.aba').forEach((b) => {
+      const ativa = b.dataset.aba === aba;
+      b.classList.toggle('aba--ativa', ativa);
+      b.setAttribute('aria-selected', String(ativa));
+    });
+    el.formEntrar.hidden = aba !== 'entrar';
+    el.formCadastrar.hidden = aba !== 'cadastrar';
+    el.cadEnviado.hidden = true;
+    document.querySelector('.abas').hidden = false;
+    alerta(el.entrarAlerta, null);
+    alerta(el.cadAlerta, null);
+  }
+
+  async function entrarNoApp(morador) {
+    estado.morador = morador;
+    el.usuarioNome.textContent = morador.nome.split(' ')[0];
+    el.usuarioApto.textContent = `Apto ${morador.apartamento}`;
+    const h = new Date();
+    estado.ano = h.getFullYear();
+    estado.mes = h.getMonth();
+    mostrarTela('app');
+    await recarregar();
+    renderTudo();
   }
 
   /* ------------------------------------------------------------------------
-   * Regras de negócio
+   * Login e cadastro
    * ---------------------------------------------------------------------- */
+  async function aoEntrar(ev) {
+    ev.preventDefault();
+    limparForm(el.formEntrar);
+    alerta(el.entrarAlerta, null);
+    const vApto = validarApto(el.entrarApto.value);
+    if (!vApto.ok) { erroCampo(el.entrarApto, vApto.msg); return; }
+    if (!el.entrarSenha.value) { erroCampo(el.entrarSenha, 'Informe sua senha.'); return; }
 
-  /** Situação de uma data no calendário */
+    carregando(el.entrarBtn, true);
+    try {
+      const morador = await Morador.entrar(vApto.valor, el.entrarSenha.value);
+      el.formEntrar.reset();
+      await entrarNoApp(morador);
+      toast(`Bem-vindo(a), ${morador.nome.split(' ')[0]}!`, 'sucesso');
+    } catch (e) {
+      const tipo = e.codigo === 'CADASTRO_PENDENTE' ? 'aviso' : 'erro';
+      alerta(el.entrarAlerta, e.message, tipo);
+    } finally {
+      carregando(el.entrarBtn, false);
+    }
+  }
+
+  async function aoCadastrar(ev) {
+    ev.preventDefault();
+    limparForm(el.formCadastrar);
+    alerta(el.cadAlerta, null);
+
+    const nome = el.cadNome.value.trim().replace(/\s+/g, ' ');
+    const vApto = validarApto(el.cadApto.value);
+    const vTel = validarTelefone(el.cadTel.value);
+    const senha = el.cadSenha.value;
+    let ok = true;
+
+    if (nome.length < 3) { erroCampo(el.cadNome, 'Informe seu nome completo.'); ok = false; }
+    if (!vApto.ok) { erroCampo(el.cadApto, vApto.msg); ok = false; }
+    if (!vTel.ok) { erroCampo(el.cadTel, vTel.msg); ok = false; }
+    if (senha.length < 6) { erroCampo(el.cadSenha, 'Mínimo de 6 caracteres.'); ok = false; }
+    else if (senha !== el.cadSenha2.value) { erroCampo(el.cadSenha2, 'As senhas não conferem.'); ok = false; }
+    if (!ok) return;
+
+    carregando(el.cadBtn, true);
+    try {
+      await Morador.cadastrar({ nome, apartamento: vApto.valor, telefone: vTel.valor, senha });
+      el.formCadastrar.reset();
+      el.formCadastrar.hidden = true;
+      document.querySelector('.abas').hidden = true;
+      el.cadEnviado.hidden = false;
+      el.entrarApto.value = vApto.valor;
+    } catch (e) {
+      if (e.codigo === 'APTO_JA_CADASTRADO' || e.codigo === 'APTO_INVALIDO') erroCampo(el.cadApto, 'Verifique o apartamento.');
+      if (e.codigo === 'TELEFONE_INVALIDO') erroCampo(el.cadTel, e.message);
+      if (e.codigo === 'NOME_INVALIDO') erroCampo(el.cadNome, e.message);
+      if (e.codigo === 'SENHA_FRACA') erroCampo(el.cadSenha, e.message);
+      alerta(el.cadAlerta, e.message, 'erro');
+    } finally {
+      carregando(el.cadBtn, false);
+    }
+  }
+
+  async function aoSair() {
+    await Morador.sair();
+    estado.morador = null;
+    estado.reservas = [];
+    trocarAba('entrar');
+    mostrarTela('acesso');
+    toast('Você saiu da sua conta.', 'info');
+  }
+
+  /* ------------------------------------------------------------------------
+   * Reservas
+   * ---------------------------------------------------------------------- */
+  async function recarregar() {
+    try {
+      estado.reservas = await Morador.listarReservas();
+    } catch (e) {
+      if (e.status !== 401) toast(e.message, 'erro');
+      estado.reservas = [];
+    }
+    estado.porData = new Map(estado.reservas.map((r) => [r.data, r]));
+  }
+
+  const ehMinha = (r) => estado.morador && r.apartamento === estado.morador.apartamento;
+
   function statusData(k) {
     const hoje = hojeKey();
     const feriado = Feriados.obter(k);
     const dow = deChave(k).getDay();
-    const fimDeSemana = dow === 0 || dow === 6;
     const reserva = estado.porData.get(k);
-
-    if (reserva) return { tipo: 'reservada', reserva, feriado, passada: k < hoje };
+    if (reserva) return { tipo: 'reservada', reserva, feriado, passada: k < hoje, minha: ehMinha(reserva) };
     if (k < hoje) return { tipo: 'passada', feriado };
-    if (!fimDeSemana && !feriado) return { tipo: 'bloqueada' };
+    if (dow !== 0 && dow !== 6 && !feriado) return { tipo: 'bloqueada' };
     if (k > limiteKey()) return { tipo: 'fora', feriado };
-    return { tipo: 'livre', feriado, fimDeSemana };
+    return { tipo: 'livre', feriado };
   }
 
-  /**
-   * Regra dos 15 dias: procura outra reserva do MESMO apartamento a menos de
-   * 15 dias (antes ou depois) da data desejada. Retorna a reserva conflitante.
-   */
+  /** Regra dos 15 dias (prévia no navegador; o servidor confere de novo) */
   function conflitoIntervalo(apto, k) {
     const alvo = diaAbs(k);
     return estado.reservas
@@ -165,15 +244,12 @@
       .sort((a, b) => Math.abs(diaAbs(a.data) - alvo) - Math.abs(diaAbs(b.data) - alvo))
       .find((r) => Math.abs(diaAbs(r.data) - alvo) < CONFIG.intervaloDias) || null;
   }
-
   function mensagemIntervalo(apto, conflito, k) {
     const n = CONFIG.intervaloDias;
+    const base = `O apto ${apto} já tem reserva em ${formatar(conflito.data)}. Cada apartamento pode reservar 1 vez a cada ${n} dias`;
     const depois = formatar(somarDias(conflito.data, n));
-    const antes = formatar(somarDias(conflito.data, -n));
-    const base = `O apto ${apto} já tem reserva em ${formatar(conflito.data)}. ` +
-      `Cada apartamento pode reservar 1 vez a cada ${n} dias`;
     return k < conflito.data
-      ? `${base}: escolha uma data até ${antes} ou a partir de ${depois}.`
+      ? `${base}: escolha uma data até ${formatar(somarDias(conflito.data, -n))} ou a partir de ${depois}.`
       : `${base}: a próxima reserva só é possível a partir de ${depois}.`;
   }
 
@@ -184,104 +260,13 @@
   };
 
   /* ------------------------------------------------------------------------
-   * Elementos
-   * ---------------------------------------------------------------------- */
-  const $ = (s) => document.querySelector(s);
-  const el = {
-    grade: $('#grade'),
-    titulo: $('#titulo-mes'),
-    anterior: $('#btn-anterior'),
-    proximo: $('#btn-proximo'),
-    hoje: $('#btn-hoje'),
-    proximas: $('#lista-proximas'),
-    feriadosMes: $('#lista-feriados'),
-    toasts: $('#toasts'),
-    datalist: $('#lista-aptos'),
-
-    modalReserva: $('#modal-reserva'),
-    formReserva: $('#form-reserva'),
-    reservaData: $('#reserva-data'),
-    reservaTag: $('#reserva-tag'),
-    reservaApto: $('#reserva-apto'),
-    reservaTel: $('#reserva-tel'),
-    reservaAlerta: $('#reserva-alerta'),
-    reservaBtn: $('#reserva-confirmar'),
-
-    modalCancelar: $('#modal-cancelar'),
-    formCancelar: $('#form-cancelar'),
-    cancelarData: $('#cancelar-data'),
-    cancelarApto: $('#cancelar-apto-reservado'),
-    cancelarInfo: $('#cancelar-info'),
-    cancelarCampos: $('#cancelar-campos'),
-    cancelarInputApto: $('#cancelar-apto'),
-    cancelarInputTel: $('#cancelar-tel'),
-    cancelarAlerta: $('#cancelar-alerta'),
-    cancelarBtn: $('#cancelar-confirmar'),
-  };
-
-  /* ------------------------------------------------------------------------
-   * Feedback: toasts, erros de campo e alertas
-   * ---------------------------------------------------------------------- */
-  const ICONES = { sucesso: '✓', erro: '!', aviso: '⚠', info: 'i' };
-
-  function toast(mensagem, tipo = 'info') {
-    const t = document.createElement('div');
-    t.className = `toast toast--${tipo}`;
-    t.setAttribute('role', tipo === 'erro' ? 'alert' : 'status');
-    t.innerHTML = `<span class="toast__icone" aria-hidden="true">${ICONES[tipo]}</span><p>${escapar(mensagem)}</p>`;
-    el.toasts.append(t);
-    requestAnimationFrame(() => t.classList.add('toast--visivel'));
-    setTimeout(() => {
-      t.classList.remove('toast--visivel');
-      t.addEventListener('transitionend', () => t.remove(), { once: true });
-      setTimeout(() => t.remove(), 600);
-    }, tipo === 'erro' || tipo === 'aviso' ? 6000 : 4500);
-  }
-
-  function erroCampo(input, mensagem) {
-    const campo = input.closest('.campo');
-    campo.classList.add('campo--erro');
-    campo.classList.remove('campo--aviso', 'campo--ok');
-    input.setAttribute('aria-invalid', 'true');
-    campo.querySelector('.campo__msg').textContent = mensagem;
-  }
-
-  function avisoCampo(input, mensagem, tipo = 'aviso') {
-    const campo = input.closest('.campo');
-    campo.classList.remove('campo--erro', 'campo--aviso', 'campo--ok');
-    input.removeAttribute('aria-invalid');
-    if (tipo) campo.classList.add(`campo--${tipo}`);
-    campo.querySelector('.campo__msg').textContent = mensagem || '';
-  }
-
-  function limparForm(form) {
-    form.querySelectorAll('.campo').forEach((c) => {
-      c.classList.remove('campo--erro', 'campo--aviso', 'campo--ok');
-      c.querySelector('.campo__msg').textContent = '';
-    });
-    form.querySelectorAll('[aria-invalid]').forEach((i) => i.removeAttribute('aria-invalid'));
-  }
-
-  function alerta(caixa, mensagem, tipo = 'erro') {
-    if (!mensagem) { caixa.hidden = true; return; }
-    caixa.className = `alerta alerta--${tipo}`;
-    caixa.textContent = mensagem;
-    caixa.hidden = false;
-  }
-
-  function carregando(botao, ativo) {
-    botao.disabled = ativo;
-    botao.classList.toggle('btn--carregando', ativo);
-  }
-
-  /* ------------------------------------------------------------------------
    * Renderização
    * ---------------------------------------------------------------------- */
   function descrever(k, st) {
     const base = capital(formatarLongo(k));
     const fer = st.feriado ? ` — ${st.feriado.nome}` : '';
     switch (st.tipo) {
-      case 'reservada': return `${base}${fer}. Reservado pelo apartamento ${st.reserva.apartamento}.`;
+      case 'reservada': return `${base}${fer}. ${st.minha ? 'Sua reserva.' : `Reservado pelo apartamento ${st.reserva.apartamento}.`}`;
       case 'livre': return `${base}${fer}. Disponível para reserva.`;
       case 'passada': return `${base}. Data passada.`;
       case 'fora': return `${base}. Fora do prazo de antecedência.`;
@@ -292,17 +277,16 @@
   function renderCalendario() {
     const { ano, mes } = estado;
     el.titulo.textContent = capital(new Date(ano, mes, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }));
-
     const hoje = hojeKey();
     const primeiroDow = new Date(ano, mes, 1).getDay();
     const diasNoMes = new Date(ano, mes + 1, 0).getDate();
     const frag = document.createDocumentFragment();
 
     for (let i = 0; i < primeiroDow; i++) {
-      const vazio = document.createElement('div');
-      vazio.className = 'dia dia--vazio';
-      vazio.setAttribute('aria-hidden', 'true');
-      frag.append(vazio);
+      const v = document.createElement('div');
+      v.className = 'dia dia--vazio';
+      v.setAttribute('aria-hidden', 'true');
+      frag.append(v);
     }
 
     for (let d = 1; d <= diasNoMes; d++) {
@@ -312,13 +296,16 @@
       btn.type = 'button';
       btn.className = `dia dia--${st.tipo}`;
       if (st.feriado) btn.classList.add('dia--feriado');
+      if (st.minha) btn.classList.add('dia--minha');
       if (st.passada) btn.classList.add('dia--passada-reservada');
       if (k === hoje) btn.classList.add('dia--hoje');
       btn.dataset.data = k;
 
       let html = `<span class="dia__num">${d}</span>`;
       if (st.tipo === 'reservada') {
-        html += `<span class="dia__info dia__info--apto"><span class="so-largo">Apto </span>${escapar(st.reserva.apartamento)}</span>`;
+        html += st.minha
+          ? '<span class="dia__info dia__info--apto">Sua<span class="so-largo"> reserva</span></span>'
+          : `<span class="dia__info dia__info--apto"><span class="so-largo">Apto </span>${escapar(st.reserva.apartamento)}</span>`;
       } else if (st.feriado) {
         html += `<span class="dia__info dia__info--feriado" title="${escapar(st.feriado.nome)}">${escapar(st.feriado.nome)}</span>`;
       }
@@ -327,7 +314,6 @@
       if (['bloqueada', 'passada', 'fora'].includes(st.tipo)) btn.setAttribute('aria-disabled', 'true');
       frag.append(btn);
     }
-
     el.grade.replaceChildren(frag);
 
     const h = new Date();
@@ -339,23 +325,20 @@
 
   function renderProximas() {
     const hoje = hojeKey();
-    const proximas = estado.reservas
-      .filter((r) => r.data >= hoje)
-      .sort((a, b) => a.data.localeCompare(b.data))
-      .slice(0, 8);
-
-    if (!proximas.length) {
+    const prox = estado.reservas.filter((r) => r.data >= hoje).sort((a, b) => a.data.localeCompare(b.data)).slice(0, 8);
+    if (!prox.length) {
       el.proximas.innerHTML = '<li class="vazio">Nenhuma reserva agendada. O deck está livre!</li>';
       return;
     }
-    el.proximas.innerHTML = proximas.map((r) => {
+    el.proximas.innerHTML = prox.map((r) => {
       const d = deChave(r.data);
       const sem = d.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '');
       const fer = Feriados.obter(r.data);
+      const minha = ehMinha(r);
       return `<li>
-        <button type="button" class="proxima" data-data="${r.data}">
+        <button type="button" class="proxima${minha ? ' proxima--minha' : ''}" data-data="${r.data}">
           <span class="proxima__data"><strong>${pad(d.getDate())}</strong><small>${d.toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '')}</small></span>
-          <span class="proxima__texto"><strong>Apto ${escapar(r.apartamento)}</strong><small>${capital(sem)}${fer ? ' · ' + escapar(fer.nome) : ''}</small></span>
+          <span class="proxima__texto"><strong>${minha ? 'Sua reserva' : `Apto ${escapar(r.apartamento)}`}</strong><small>${capital(sem)}${fer ? ' · ' + escapar(fer.nome) : ''}</small></span>
         </button>
       </li>`;
     }).join('');
@@ -363,10 +346,7 @@
 
   function renderFeriadosMes() {
     const lista = Feriados.listarMes(estado.ano, estado.mes);
-    if (!lista.length) {
-      el.feriadosMes.innerHTML = '<li class="vazio">Sem feriados neste mês.</li>';
-      return;
-    }
+    if (!lista.length) { el.feriadosMes.innerHTML = '<li class="vazio">Sem feriados neste mês.</li>'; return; }
     const rotulo = { nacional: 'Nacional', estadual: 'Ceará', movel: 'Móvel', extra: 'Extra' };
     el.feriadosMes.innerHTML = lista.map((f) => `
       <li>
@@ -388,7 +368,6 @@
     estado.mes = d.getMonth();
     renderTudo();
   }
-
   function destacar(k) {
     const cel = el.grade.querySelector(`[data-data="${k}"]`);
     if (!cel) return;
@@ -397,174 +376,80 @@
   }
 
   /* ------------------------------------------------------------------------
-   * Modal de reserva
+   * Modais
    * ---------------------------------------------------------------------- */
   function abrirReserva(k, st) {
     estado.dataSelecionada = k;
-    el.formReserva.reset();
-    limparForm(el.formReserva);
     alerta(el.reservaAlerta, null);
     el.reservaData.textContent = capital(formatarLongo(k));
     el.reservaTag.textContent = st.feriado ? `Feriado · ${st.feriado.nome}` : 'Fim de semana';
     el.reservaTag.className = `tag ${st.feriado ? 'tag--feriado' : 'tag--fds'}`;
-    el.modalReserva.showModal();
-    setTimeout(() => el.reservaApto.focus(), 60);
-  }
+    el.reservaApto.textContent = `Apto ${estado.morador.apartamento}`;
 
-  /** Verificação em tempo real enquanto o morador digita o apartamento */
-  function checarAptoAoVivo() {
-    const v = el.reservaApto.value.trim();
-    if (!v) { avisoCampo(el.reservaApto, '', null); return; }
-    const r = validarApto(v);
-    if (!r.ok) {
-      if (v.length >= 3 || !APARTAMENTOS.some((a) => a.startsWith(v))) erroCampo(el.reservaApto, r.msg);
-      else avisoCampo(el.reservaApto, '', null);
-      return;
-    }
-    const c = conflitoIntervalo(r.valor, estado.dataSelecionada);
-    if (c) erroCampo(el.reservaApto, mensagemIntervalo(r.valor, c, estado.dataSelecionada));
-    else avisoCampo(el.reservaApto, `Apto ${r.valor} pode reservar esta data.`, 'ok');
+    const c = conflitoIntervalo(estado.morador.apartamento, k);
+    el.reservaBtn.disabled = !!c;
+    if (c) alerta(el.reservaAlerta, mensagemIntervalo(estado.morador.apartamento, c, k), 'aviso');
+    el.modalReserva.showModal();
   }
 
   async function confirmarReserva(ev) {
     ev.preventDefault();
-    limparForm(el.formReserva);
-    alerta(el.reservaAlerta, null);
     const k = estado.dataSelecionada;
-
-    const vApto = validarApto(el.reservaApto.value);
-    const vTel = validarTelefone(el.reservaTel.value);
-    if (!vApto.ok) { erroCampo(el.reservaApto, vApto.msg); toast('Apartamento inválido.', 'erro'); }
-    if (!vTel.ok) erroCampo(el.reservaTel, vTel.msg);
-    if (!vApto.ok || !vTel.ok) {
-      (!vApto.ok ? el.reservaApto : el.reservaTel).focus();
-      return;
-    }
-
+    alerta(el.reservaAlerta, null);
     carregando(el.reservaBtn, true);
     try {
-      await recarregar(); // dados mais recentes antes de gravar
-      const st = statusData(k);
-
-      if (st.tipo === 'reservada') {
-        alerta(el.reservaAlerta, `Esta data acabou de ser reservada pelo apto ${st.reserva.apartamento}.`, 'erro');
-        renderTudo();
-        return;
-      }
-      if (st.tipo !== 'livre') {
-        alerta(el.reservaAlerta, MOTIVO_BLOQUEIO[st.tipo] || 'Data indisponível.', 'erro');
-        return;
-      }
-
-      const conflito = conflitoIntervalo(vApto.valor, k);
-      if (conflito) {
-        const msg = mensagemIntervalo(vApto.valor, conflito, k);
-        erroCampo(el.reservaApto, 'Limite de 1 reserva a cada 15 dias atingido.');
-        alerta(el.reservaAlerta, msg, 'aviso');
-        toast('Regra dos 15 dias: este apartamento já tem reserva próxima.', 'aviso');
-        return;
-      }
-
-      await store.criar({
-        id: gerarId(),
-        data: k,
-        apartamento: vApto.valor,
-        credencial: await gerarCredencial(vApto.valor, vTel.valor),
-        criadoEm: new Date().toISOString(),
-      });
-
+      await Morador.reservar(k);
       await recarregar();
       el.modalReserva.close();
       renderTudo();
       destacar(k);
-      toast(`Reserva confirmada! Deck reservado para o apto ${vApto.valor} em ${formatar(k)}. Guarde o telefone informado: ele será pedido para cancelar.`, 'sucesso');
+      toast(`Reserva confirmada para ${formatar(k)}!`, 'sucesso');
     } catch (e) {
-      console.error(e);
-      const tipo = e.codigo === 'INTERVALO_15_DIAS' ? 'aviso' : 'erro';
-      alerta(el.reservaAlerta, e.message || 'Não foi possível concluir a reserva.', tipo);
-      if (e.codigo === 'APTO_INVALIDO') erroCampo(el.reservaApto, e.message);
-      await recarregar().catch(() => {});
-      renderTudo();
+      alerta(el.reservaAlerta, e.message, e.codigo === 'INTERVALO_15_DIAS' ? 'aviso' : 'erro');
+      if (e.codigo === 'DATA_OCUPADA') { await recarregar(); renderTudo(); }
     } finally {
       carregando(el.reservaBtn, false);
     }
   }
 
-  /* ------------------------------------------------------------------------
-   * Modal de cancelamento
-   * ---------------------------------------------------------------------- */
-  function abrirCancelamento(k, st) {
+  function abrirDetalhe(k, st) {
     estado.reservaSelecionada = st.reserva;
-    el.formCancelar.reset();
-    limparForm(el.formCancelar);
-    alerta(el.cancelarAlerta, null);
-    el.cancelarData.textContent = capital(formatarLongo(k));
-    el.cancelarApto.textContent = `Apto ${st.reserva.apartamento}`;
+    alerta(el.detalheAlerta, null);
+    el.detalheData.textContent = capital(formatarLongo(k));
+    el.detalheTopo.classList.toggle('modal__topo--minha', st.minha);
+    el.detalheTitulo.textContent = st.minha ? 'Sua reserva' : 'Data reservada';
+    el.detalheApto.textContent = `Apto ${st.reserva.apartamento}`;
 
-    if (st.passada) {
-      el.cancelarInfo.textContent = 'Esta reserva já aconteceu e não pode mais ser cancelada.';
-      el.cancelarCampos.hidden = true;
-      el.cancelarBtn.hidden = true;
-    } else {
-      el.cancelarInfo.textContent = 'Só quem fez a reserva pode cancelá-la. Confirme o apartamento e o telefone usados na marcação.';
-      el.cancelarCampos.hidden = false;
-      el.cancelarBtn.hidden = false;
-    }
-    el.modalCancelar.showModal();
-    if (!st.passada) setTimeout(() => el.cancelarInputApto.focus(), 60);
+    const podeCancelar = st.minha && !st.passada;
+    el.detalheCancelar.hidden = !podeCancelar;
+    el.detalheInfo.textContent = st.minha
+      ? (st.passada ? 'Esta reserva já aconteceu.' : 'Não vai mais usar o deck neste dia? Cancele para liberar a data para os vizinhos.')
+      : 'Esta data já está reservada por outro apartamento. Somente quem reservou pode cancelar.';
+    el.modalDetalhe.showModal();
   }
 
   async function confirmarCancelamento(ev) {
     ev.preventDefault();
-    limparForm(el.formCancelar);
-    alerta(el.cancelarAlerta, null);
-    const reserva = estado.reservaSelecionada;
-    if (!reserva) return;
-
-    const vApto = validarApto(el.cancelarInputApto.value);
-    const vTel = validarTelefone(el.cancelarInputTel.value);
-    if (!vApto.ok) erroCampo(el.cancelarInputApto, vApto.msg);
-    if (!vTel.ok) erroCampo(el.cancelarInputTel, vTel.msg);
-    if (!vApto.ok || !vTel.ok) return;
-
-    if (vApto.valor !== reserva.apartamento) {
-      erroCampo(el.cancelarInputApto, 'Este não é o apartamento que fez a reserva.');
-      alerta(el.cancelarAlerta, 'Divergência: o apartamento informado não confere com o da reserva. Apenas quem marcou pode cancelar.', 'erro');
-      toast('Cancelamento negado: apartamento não confere.', 'erro');
-      return;
-    }
-
-    carregando(el.cancelarBtn, true);
+    const r = estado.reservaSelecionada;
+    if (!r) return;
+    carregando(el.detalheCancelar, true);
     try {
-      const cred = await gerarCredencial(vApto.valor, vTel.valor, reserva.credencial);
-      // No modo localStorage a conferência é local; no modo API o servidor confere.
-      if (reserva.credencial && reserva.credencial !== cred) {
-        erroCampo(el.cancelarInputTel, 'Telefone diferente do informado na reserva.');
-        alerta(el.cancelarAlerta, 'Divergência: o telefone não confere com o usado na reserva. Verifique o número e tente novamente.', 'erro');
-        toast('Cancelamento negado: telefone não confere.', 'erro');
-        return;
-      }
-
-      await store.remover(reserva.id, cred);
+      await Morador.cancelar(r.id);
       await recarregar();
-      el.modalCancelar.close();
+      el.modalDetalhe.close();
       renderTudo();
-      destacar(reserva.data);
-      toast(`Reserva cancelada. O dia ${formatar(reserva.data)} está livre novamente.`, 'sucesso');
+      destacar(r.data);
+      toast(`Reserva cancelada. O dia ${formatar(r.data)} está livre novamente.`, 'sucesso');
     } catch (e) {
-      console.error(e);
-      alerta(el.cancelarAlerta, e.message || 'Não foi possível cancelar.', 'erro');
+      alerta(el.detalheAlerta, e.message, 'erro');
     } finally {
-      carregando(el.cancelarBtn, false);
+      carregando(el.detalheCancelar, false);
     }
   }
 
-  /* ------------------------------------------------------------------------
-   * Eventos
-   * ---------------------------------------------------------------------- */
   function aoClicarData(k) {
     const st = statusData(k);
-    if (st.tipo === 'reservada') return abrirCancelamento(k, st);
+    if (st.tipo === 'reservada') return abrirDetalhe(k, st);
     if (st.tipo === 'livre') return abrirReserva(k, st);
     toast(MOTIVO_BLOQUEIO[st.tipo], 'info');
     const cel = el.grade.querySelector(`[data-data="${k}"]`);
@@ -578,7 +463,38 @@
     renderTudo();
   }
 
+  /* ------------------------------------------------------------------------
+   * Eventos e início
+   * ---------------------------------------------------------------------- */
   function ligarEventos() {
+    aplicarMascaras();
+    ligarModais();
+
+    document.querySelectorAll('.aba').forEach((b) => b.addEventListener('click', () => trocarAba(b.dataset.aba)));
+    document.querySelectorAll('[data-ir-aba]').forEach((b) => b.addEventListener('click', () => trocarAba(b.dataset.irAba)));
+    el.formEntrar.addEventListener('submit', aoEntrar);
+    el.formCadastrar.addEventListener('submit', aoCadastrar);
+    el.sair.addEventListener('click', aoSair);
+
+    // Valida enquanto digita (assim a mensagem não some no instante do clique e o botão não “pula”)
+    const vivo = (input, validar) => input.addEventListener('input', () => {
+      const v = validar(input.value);
+      if (v.ok) okCampo(input);
+      else if (input.closest('.campo').classList.contains('campo--ok')) input.closest('.campo').classList.remove('campo--ok');
+    });
+    vivo(el.cadApto, validarApto);
+    vivo(el.cadTel, validarTelefone);
+    el.cadApto.addEventListener('blur', () => {
+      if (!el.cadApto.value) return;
+      const v = validarApto(el.cadApto.value);
+      if (!v.ok) erroCampo(el.cadApto, v.msg);
+    });
+    el.cadTel.addEventListener('blur', () => {
+      if (!el.cadTel.value) return;
+      const v = validarTelefone(el.cadTel.value);
+      if (!v.ok) erroCampo(el.cadTel, v.msg);
+    });
+
     el.grade.addEventListener('click', (e) => {
       const b = e.target.closest('.dia[data-data]');
       if (b) aoClicarData(b.dataset.data);
@@ -589,70 +505,40 @@
       irParaMes(b.dataset.data);
       destacar(b.dataset.data);
     });
-
     el.anterior.addEventListener('click', () => mudarMes(-1));
     el.proximo.addEventListener('click', () => mudarMes(1));
     el.hoje.addEventListener('click', () => irParaMes(hojeKey()));
 
-    document.addEventListener('keydown', (e) => {
-      if (document.querySelector('dialog[open]')) return;
-      if (e.key === 'ArrowLeft' && !el.anterior.disabled && e.target === document.body) mudarMes(-1);
-      if (e.key === 'ArrowRight' && !el.proximo.disabled && e.target === document.body) mudarMes(1);
-    });
-
-    // Máscaras
-    [el.reservaTel, el.cancelarInputTel].forEach((inp) =>
-      inp.addEventListener('input', () => { inp.value = mascararTelefone(inp.value); }));
-    [el.reservaApto, el.cancelarInputApto].forEach((inp) =>
-      inp.addEventListener('input', () => { inp.value = somenteDigitos(inp.value).slice(0, 3); }));
-
-    el.reservaApto.addEventListener('input', checarAptoAoVivo);
-    el.reservaTel.addEventListener('blur', () => {
-      if (!el.reservaTel.value) return;
-      const v = validarTelefone(el.reservaTel.value);
-      v.ok ? avisoCampo(el.reservaTel, '', 'ok') : erroCampo(el.reservaTel, v.msg);
-    });
-
     el.formReserva.addEventListener('submit', confirmarReserva);
-    el.formCancelar.addEventListener('submit', confirmarCancelamento);
+    el.formDetalhe.addEventListener('submit', confirmarCancelamento);
 
-    // Fechar modais (botões e clique fora)
-    document.querySelectorAll('[data-fechar]').forEach((b) =>
-      b.addEventListener('click', () => b.closest('dialog').close()));
-    [el.modalReserva, el.modalCancelar].forEach((dlg) =>
-      dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); }));
-
-    store.observar(async () => {
-      await recarregar();
-      renderTudo();
+    window.addEventListener('sessao-expirada', () => {
+      if (!estado.morador) return;
+      estado.morador = null;
+      document.querySelectorAll('dialog[open]').forEach((d) => d.close());
+      trocarAba('entrar');
+      mostrarTela('acesso');
+      toast('Sua sessão terminou. Entre novamente.', 'aviso');
     });
+
+    // Atualiza ao voltar para a aba e a cada 60 s
+    const atualizar = async () => { if (estado.morador && !document.querySelector('dialog[open]')) { await recarregar(); renderTudo(); } };
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') atualizar(); });
+    setInterval(atualizar, 60000);
   }
 
-  /* ------------------------------------------------------------------------
-   * Início
-   * ---------------------------------------------------------------------- */
   async function iniciar() {
-    el.datalist.innerHTML = APARTAMENTOS.map((a) => `<option value="${a}">`).join('');
-    const nota = document.querySelector('#nota-armazenamento');
-    if (nota) {
-      nota.textContent = CONFIG.apiUrl
-        ? 'Reservas compartilhadas entre todos os moradores.'
-        : 'As reservas ficam salvas neste navegador.';
-    }
-    const h = new Date();
-    estado.ano = h.getFullYear();
-    estado.mes = h.getMonth();
     ligarEventos();
+    if (!Morador.logado()) { mostrarTela('acesso'); return; }
+    mostrarTela('carregando');
     try {
-      await recarregar();
+      const s = await Morador.sessao();
+      if (s.tipo === 'morador') return entrarNoApp(s.morador);
     } catch (e) {
-      toast(e.message || 'Não foi possível carregar as reservas.', 'erro');
+      if (!(e instanceof ErroApi) || e.status !== 401) toast(e.message, 'erro');
     }
-    renderTudo();
+    mostrarTela('acesso');
   }
-
-  // Exposto só para testes/depuração no console
-  window.ReservaDeck = { APARTAMENTOS, validarApto, validarTelefone, conflitoIntervalo, statusData, CONFIG };
 
   document.addEventListener('DOMContentLoaded', iniciar);
 })();
