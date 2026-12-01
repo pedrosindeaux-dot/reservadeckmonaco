@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reserva do Deck · Edifício Mônaco</title>
+  <meta name="description" content="Agendamento do deck do Edifício Mônaco: sábados, domingos e feriados.">
+  <meta name="theme-color" content="#0b2239">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b2239'/%3E%3Cpath d='M12 40h40M12 47h40M12 54h40' stroke='%23d59a5b' stroke-width='4' stroke-linecap='round'/%3E%3Ccircle cx='44' cy='20' r='8' fill='%23f3c46b'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topo">
+    <div class="topo__conteudo">
+      <div class="topo__marca">
+        <span class="topo__logo" aria-hidden="true">
+          <svg viewBox="0 0 64 64" width="44" height="44">
+            <circle cx="44" cy="20" r="9" fill="#f3c46b"/>
+            <path d="M8 40h48M8 47h48M8 54h48" stroke="#d59a5b" stroke-width="4" stroke-linecap="round"/>
+          </svg>
+        </span>
+        <div>
+          <p class="topo__sup">Edifício Mônaco</p>
+          <h1>Reserva do Deck</h1>
+        </div>
+      </div>
+      <p class="topo__desc">Sábados, domingos e feriados · 1 reserva por apartamento a cada 15 dias</p>
+    </div>
+  </header>
+
+  <main class="layout">
+    <!-- Calendário -->
+    <section class="card calendario" aria-labelledby="titulo-mes">
+      <div class="calendario__nav">
+        <button id="btn-anterior" class="btn-icone" type="button" aria-label="Mês anterior">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <div class="calendario__titulo">
+          <h2 id="titulo-mes" aria-live="polite"></h2>
+          <button id="btn-hoje" class="btn-link" type="button" hidden>Voltar para hoje</button>
+        </div>
+        <button id="btn-proximo" class="btn-icone" type="button" aria-label="Próximo mês">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+
+      <div class="calendario__semana" aria-hidden="true">
+        <span class="fds">Dom</span><span>Seg</span><span>Ter</span><span>Qua</span><span>Qui</span><span>Sex</span><span class="fds">Sáb</span>
+      </div>
+      <div id="grade" class="calendario__grade"></div>
+
+      <ul class="legenda" aria-label="Legenda">
+        <li><span class="legenda__cor legenda__cor--livre"></span>Disponível</li>
+        <li><span class="legenda__cor legenda__cor--feriado"></span>Feriado disponível</li>
+        <li><span class="legenda__cor legenda__cor--reservada"></span>Reservado</li>
+        <li><span class="legenda__cor legenda__cor--bloqueada"></span>Dia útil (bloqueado)</li>
+        <li><span class="legenda__cor legenda__cor--passada"></span>Passado</li>
+      </ul>
+    </section>
+
+    <!-- Lateral -->
+    <aside class="lateral">
+      <section class="card">
+        <h2 class="card__titulo">Próximas reservas</h2>
+        <ul id="lista-proximas" class="proximas"></ul>
+      </section>
+
+      <section class="card">
+        <h2 class="card__titulo">Feriados do mês</h2>
+        <ul id="lista-feriados" class="feriados"></ul>
+      </section>
+
+      <section class="card card--regras">
+        <h2 class="card__titulo">Como funciona</h2>
+        <ol class="regras">
+          <li>Toque em uma data <strong>disponível</strong> (sábado, domingo ou feriado).</li>
+          <li>Informe o <strong>apartamento</strong> e um <strong>telefone</strong>.</li>
+          <li>Cada apartamento pode reservar <strong>1 vez a cada 15 dias</strong>.</li>
+          <li>Para <strong>cancelar</strong>, toque na data reservada e confirme o mesmo apartamento e telefone.</li>
+        </ol>
+      </section>
+    </aside>
+  </main>
+
+  <footer class="rodape">
+    <p>Edifício Mônaco · Fortaleza/CE</p>
+    <p class="rodape__nota">As reservas ficam salvas neste navegador.</p>
+  </footer>
+
+  <datalist id="lista-aptos"></datalist>
+
+  <!-- Modal: nova reserva -->
+  <dialog id="modal-reserva" class="modal" aria-labelledby="reserva-titulo">
+    <form id="form-reserva" novalidate>
+      <header class="modal__topo">
+        <div>
+          <p class="modal__sup" id="reserva-titulo">Reservar o deck</p>
+          <h3 id="reserva-data" class="modal__data"></h3>
+          <span id="reserva-tag" class="tag"></span>
+        </div>
+        <button type="button" class="btn-icone btn-icone--suave" data-fechar aria-label="Fechar">✕</button>
+      </header>
+
+      <div class="modal__corpo">
+        <div class="campo">
+          <label for="reserva-apto">Número do apartamento</label>
+          <input id="reserva-apto" name="apartamento" list="lista-aptos" inputmode="numeric" autocomplete="off"
+                 maxlength="3" placeholder="Ex.: 101" required>
+          <p class="campo__msg" aria-live="polite"></p>
+        </div>
+        <div class="campo">
+          <label for="reserva-tel">Telefone (WhatsApp)</label>
+          <input id="reserva-tel" name="telefone" type="tel" inputmode="tel" autocomplete="tel"
+                 maxlength="15" placeholder="(85) 99999-9999" required>
+          <p class="campo__msg" aria-live="polite"></p>
+        </div>
+        <p class="dica">O telefone não aparece para ninguém — serve só para confirmar sua identidade se você quiser cancelar.</p>
+        <div id="reserva-alerta" class="alerta" role="alert" hidden></div>
+      </div>
+
+      <footer class="modal__acoes">
+        <button type="button" class="btn btn--fantasma" data-fechar>Voltar</button>
+        <button type="submit" id="reserva-confirmar" class="btn btn--primario">Confirmar reserva</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- Modal: data reservada / cancelamento -->
+  <dialog id="modal-cancelar" class="modal" aria-labelledby="cancelar-titulo">
+    <form id="form-cancelar" novalidate>
+      <header class="modal__topo modal__topo--ocupado">
+        <div>
+          <p class="modal__sup" id="cancelar-titulo">Data reservada</p>
+          <h3 id="cancelar-data" class="modal__data"></h3>
+          <span id="cancelar-apto-reservado" class="tag tag--reservada"></span>
+        </div>
+        <button type="button" class="btn-icone btn-icone--suave" data-fechar aria-label="Fechar">✕</button>
+      </header>
+
+      <div class="modal__corpo">
+        <p id="cancelar-info" class="dica"></p>
+        <div id="cancelar-campos">
+          <div class="campo">
+            <label for="cancelar-apto">Seu apartamento</label>
+            <input id="cancelar-apto" name="apartamento" inputmode="numeric" autocomplete="off" maxlength="3" placeholder="Ex.: 101">
+            <p class="campo__msg" aria-live="polite"></p>
+          </div>
+          <div class="campo">
+            <label for="cancelar-tel">Telefone usado na reserva</label>
+            <input id="cancelar-tel" name="telefone" type="tel" inputmode="tel" autocomplete="tel" maxlength="15" placeholder="(85) 99999-9999">
+            <p class="campo__msg" aria-live="polite"></p>
+          </div>
+        </div>
+        <div id="cancelar-alerta" class="alerta" role="alert" hidden></div>
+      </div>
+
+      <footer class="modal__acoes">
+        <button type="button" class="btn btn--fantasma" data-fechar>Fechar</button>
+        <button type="submit" id="cancelar-confirmar" class="btn btn--perigo">Cancelar reserva</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <div id="toasts" class="toasts"></div>
+
+  <script src="feriados.js"></script>
+  <script src="storage.js"></script>
+  <script src="script.js"></script>
+</body>
+</html>
