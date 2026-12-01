@@ -12,7 +12,7 @@
   const CONFIG = {
     intervaloDias: 15,      // 1 reserva por apartamento a cada 15 dias
     mesesAntecedencia: 12,  // até quantos meses à frente se pode reservar
-    apiUrl: null,           // ex.: 'https://reservas-monaco.SEU-USUARIO.workers.dev'
+    apiUrl: 'https://reservadeckmonaco-api.pedrosindeaux.workers.dev',         // ex.: 'https://reservas-monaco.SEU-USUARIO.workers.dev'
   };
 
   /* ------------------------------------------------------------------------
