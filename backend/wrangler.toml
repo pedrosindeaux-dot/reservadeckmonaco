@@ -1,0 +1,12 @@
+name = "reservadeckmonaco-api"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+
+[vars]
+# Troque pedrosindeaux-dot pelo seu usuário do GitHub
+ALLOWED_ORIGINS = "https://pedrosindeaux-dot.github.io,http://localhost:8000"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "reservadeckmonaco-db"
+database_id = "cf2f23a7-3e3a-4343-82a6-ee373191a7fd"

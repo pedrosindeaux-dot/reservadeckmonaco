@@ -105,7 +105,9 @@
 
   async function gerarCredencial(apto, telefone, referencia) {
     const texto = `monaco-deck|${apto}|${telefone}`;
-    const usarFallback = (referencia && referencia.startsWith('h53:')) || !(window.crypto && crypto.subtle);
+    // Com API, sempre SHA-256 (o servidor exige; GitHub Pages é HTTPS, então crypto.subtle existe)
+    const usarFallback = !CONFIG.apiUrl &&
+      ((referencia && referencia.startsWith('h53:')) || !(window.crypto && crypto.subtle));
     if (usarFallback) return 'h53:' + cyrb53(texto);
     const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(texto));
     return 'sha256:' + [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -478,7 +480,9 @@
       toast(`Reserva confirmada! Deck reservado para o apto ${vApto.valor} em ${formatar(k)}. Guarde o telefone informado: ele será pedido para cancelar.`, 'sucesso');
     } catch (e) {
       console.error(e);
-      alerta(el.reservaAlerta, e.message || 'Não foi possível concluir a reserva.', 'erro');
+      const tipo = e.codigo === 'INTERVALO_15_DIAS' ? 'aviso' : 'erro';
+      alerta(el.reservaAlerta, e.message || 'Não foi possível concluir a reserva.', tipo);
+      if (e.codigo === 'APTO_INVALIDO') erroCampo(el.reservaApto, e.message);
       await recarregar().catch(() => {});
       renderTudo();
     } finally {
@@ -629,6 +633,12 @@
    * ---------------------------------------------------------------------- */
   async function iniciar() {
     el.datalist.innerHTML = APARTAMENTOS.map((a) => `<option value="${a}">`).join('');
+    const nota = document.querySelector('#nota-armazenamento');
+    if (nota) {
+      nota.textContent = CONFIG.apiUrl
+        ? 'Reservas compartilhadas entre todos os moradores.'
+        : 'As reservas ficam salvas neste navegador.';
+    }
     const h = new Date();
     estado.ano = h.getFullYear();
     estado.mes = h.getMonth();
