@@ -77,6 +77,20 @@
     </section>
 
     <section class="card">
+      <form id="form-periodo" class="config-periodo" novalidate>
+        <div class="config-periodo__texto">
+          <h2>Período de reservas</h2>
+          <p>Até qual mês os moradores podem reservar o deck. O limite avança sozinho a cada virada de mês.</p>
+        </div>
+        <div class="config-periodo__controle">
+          <select id="sel-meses" class="select" aria-label="Período de reservas"></select>
+          <button id="btn-salvar-periodo" class="btn btn--primario" type="submit" disabled>Salvar</button>
+        </div>
+        <p id="previa-periodo" class="config-periodo__previa"></p>
+      </form>
+    </section>
+
+    <section class="card">
       <div class="barra">
         <div class="filtros" role="tablist">
           <button class="filtro filtro--ativo" data-filtro="todos" type="button">Todos</button>

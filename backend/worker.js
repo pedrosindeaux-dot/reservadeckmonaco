@@ -21,12 +21,14 @@
      POST   /admin/moradores/:id/status   { status: 'aprovado' | 'bloqueado' }
      DELETE /admin/moradores/:id          (exclui cadastro e reservas futuras do apto)
      POST   /admin/senha                  { atual, nova }
+     GET    /admin/config                 -> { mesesAntecedencia, limite }
+     POST   /admin/config                 { mesesAntecedencia: 0..12 }  (0 = só o mês atual)
 
    Variáveis: ALLOWED_ORIGINS (wrangler.toml)
    ========================================================================== */
 
 const INTERVALO_DIAS = 15;
-const MESES_ANTECEDENCIA = 12;
+const MESES_ANTECEDENCIA = 12;   // padrão e valor máximo; o administrador ajusta de 0 a 12
 const DIAS_HISTORICO = 30;
 const FUSO_FORTALEZA_MIN = -180;
 const SESSAO_MORADOR_DIAS = 30;
@@ -51,10 +53,20 @@ const fmt = (k) => k.split('-').reverse().join('/');
 const agoraISO = () => new Date().toISOString();
 const emISO = (ms) => new Date(Date.now() + ms).toISOString();
 const hojeFortaleza = () => chaveUTC(new Date(Date.now() + FUSO_FORTALEZA_MIN * 60000));
-const limiteAntecedencia = () => {
+/** Último dia reservável: fim do mês atual + N meses (N = 0 → só o mês atual) */
+const limiteAntecedencia = (meses) => {
   const h = deChave(hojeFortaleza());
-  return chaveUTC(new Date(Date.UTC(h.getUTCFullYear(), h.getUTCMonth() + MESES_ANTECEDENCIA + 1, 0)));
+  return chaveUTC(new Date(Date.UTC(h.getUTCFullYear(), h.getUTCMonth() + meses + 1, 0)));
 };
+const MESES_PT = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+const mesAno = (k) => `${MESES_PT[Number(k.slice(5, 7)) - 1]} de ${k.slice(0, 4)}`;
+
+/** Meses de antecedência definidos pelo administrador (tabela config) */
+async function lerMeses(env) {
+  const r = await env.DB.prepare("SELECT valor FROM config WHERE chave = 'meses_antecedencia'").first();
+  const n = r ? Number(r.valor) : MESES_ANTECEDENCIA;
+  return Number.isInteger(n) && n >= 0 && n <= MESES_ANTECEDENCIA ? n : MESES_ANTECEDENCIA;
+}
 const dataValida = (k) => /^\d{4}-\d{2}-\d{2}$/.test(k) && chaveUTC(deChave(k)) === k;
 
 /* ---------- Feriados (mesma lógica de feriados.js) ---------- */
@@ -284,7 +296,8 @@ async function listarReservas(request, env) {
   const { results } = await env.DB
     .prepare('SELECT id, data, apartamento, criado_em AS criadoEm FROM reservas WHERE data >= ?1 ORDER BY data')
     .bind(somarDias(hojeFortaleza(), -DIAS_HISTORICO)).all();
-  return { corpo: { reservas: results } };
+  const meses = await lerMeses(env);
+  return { corpo: { reservas: results, mesesAntecedencia: meses, limite: limiteAntecedencia(meses), hoje: hojeFortaleza() } };
 }
 
 async function criarReserva(request, env) {
@@ -295,7 +308,8 @@ async function criarReserva(request, env) {
 
   if (!dataValida(data)) falha(400, 'DATA_INVALIDA', 'Data inválida.');
   if (data < hojeFortaleza()) falha(409, 'DATA_PASSADA', 'Data passada — não é possível reservar.');
-  if (data > limiteAntecedencia()) falha(409, 'FORA_DO_PRAZO', `Reservas podem ser feitas com até ${MESES_ANTECEDENCIA} meses de antecedência.`);
+  const limite = limiteAntecedencia(await lerMeses(env));
+  if (data > limite) falha(409, 'FORA_DO_PRAZO', `No momento, as reservas estão abertas somente até ${fmt(limite)} (${mesAno(limite)}).`);
   if (!ehReservavel(data)) falha(409, 'DIA_BLOQUEADO', 'Dia útil bloqueado: o deck só pode ser reservado aos sábados, domingos e feriados.');
 
   const id = crypto.randomUUID();
@@ -383,6 +397,25 @@ async function adminExcluir(request, env, id) {
   return { corpo: { ok: true } };
 }
 
+async function adminLerConfig(request, env) {
+  await exigirAdmin(request, env);
+  const meses = await lerMeses(env);
+  return { corpo: { mesesAntecedencia: meses, limite: limiteAntecedencia(meses), maximo: MESES_ANTECEDENCIA, hoje: hojeFortaleza() } };
+}
+
+async function adminSalvarConfig(request, env) {
+  await exigirAdmin(request, env);
+  const c = await lerCorpo(request);
+  const meses = Number(c.mesesAntecedencia);
+  if (!Number.isInteger(meses) || meses < 0 || meses > MESES_ANTECEDENCIA) {
+    falha(400, 'VALOR_INVALIDO', `Escolha um valor entre 0 (só o mês atual) e ${MESES_ANTECEDENCIA} meses.`);
+  }
+  await env.DB.prepare(
+    "INSERT INTO config (chave, valor) VALUES ('meses_antecedencia', ?1) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor"
+  ).bind(String(meses)).run();
+  return { corpo: { ok: true, mesesAntecedencia: meses, limite: limiteAntecedencia(meses) } };
+}
+
 async function adminTrocarSenha(request, env) {
   const s = await exigirAdmin(request, env);
   const c = await lerCorpo(request);
@@ -421,6 +454,8 @@ async function rotear(request, env, partes) {
     if (b === 'moradores' && c && d === 'status' && m === 'POST') return adminStatus(request, env, c);
     if (b === 'moradores' && c && !d && m === 'DELETE') return adminExcluir(request, env, c);
     if (b === 'senha' && m === 'POST') return adminTrocarSenha(request, env);
+    if (b === 'config' && m === 'GET') return adminLerConfig(request, env);
+    if (b === 'config' && m === 'POST') return adminSalvarConfig(request, env);
   }
   falha(404, 'ROTA_INEXISTENTE', 'Rota não encontrada.');
 }

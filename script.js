@@ -7,8 +7,7 @@
   'use strict';
 
   const CONFIG = {
-    intervaloDias: 15,
-    mesesAntecedencia: 12,
+    intervaloDias: 15,   // o período de reservas (meses à frente) vem do servidor, definido pelo administrador
   };
 
   const { Morador, ErroApi } = DeckApi;
@@ -30,10 +29,10 @@
   const formatarLongo = (k) =>
     deChave(k).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
-  const limiteKey = () => {
-    const h = new Date();
-    return chave(new Date(h.getFullYear(), h.getMonth() + CONFIG.mesesAntecedencia + 1, 0));
-  };
+  const fimDoMes = (k) => { const d = deChave(k); return chave(new Date(d.getFullYear(), d.getMonth() + 1, 0)); };
+  /** Último dia reservável — definido pelo administrador (padrão: fim do mês atual até carregar) */
+  const limiteKey = () => estado.limite || fimDoMes(hojeKey());
+  const mesAnoTexto = (k) => deChave(k).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
 
   /* ------------------------------------------------------------------------
    * Estado
@@ -42,6 +41,7 @@
     morador: null,            // { nome, apartamento }
     reservas: [],
     porData: new Map(),
+    limite: null,             // 'AAAA-MM-DD' vindo do servidor
     ano: 0,
     mes: 0,
     dataSelecionada: null,
@@ -81,6 +81,7 @@
     hoje: $('#btn-hoje'),
     proximas: $('#lista-proximas'),
     feriadosMes: $('#lista-feriados'),
+    avisoLimite: $('#aviso-limite'),
 
     modalReserva: $('#modal-reserva'),
     formReserva: $('#form-reserva'),
@@ -214,7 +215,15 @@
    * ---------------------------------------------------------------------- */
   async function recarregar() {
     try {
-      estado.reservas = await Morador.listarReservas();
+      const r = await Morador.listarReservas();
+      estado.reservas = r.reservas || [];
+      estado.limite = r.limite || null;
+      // Se o administrador reduziu o período, volta para o último mês permitido
+      const lim = deChave(limiteKey());
+      if (estado.ano > lim.getFullYear() || (estado.ano === lim.getFullYear() && estado.mes > lim.getMonth())) {
+        estado.ano = lim.getFullYear();
+        estado.mes = lim.getMonth();
+      }
     } catch (e) {
       if (e.status !== 401) toast(e.message, 'erro');
       estado.reservas = [];
@@ -256,7 +265,7 @@
   const MOTIVO_BLOQUEIO = {
     passada: 'Data passada — não é possível reservar.',
     bloqueada: 'Dia útil bloqueado: o deck só pode ser reservado aos sábados, domingos e feriados.',
-    fora: `Reservas podem ser feitas com até ${CONFIG.mesesAntecedencia} meses de antecedência.`,
+    get fora() { return `As reservas estão abertas somente até ${formatar(limiteKey())} (${mesAnoTexto(limiteKey())}).`; },
   };
 
   /* ------------------------------------------------------------------------
@@ -356,7 +365,16 @@
       </li>`).join('');
   }
 
+  function renderLimite() {
+    const lim = limiteKey();
+    const soEsteMes = fimDoMes(hojeKey()) === lim;
+    el.avisoLimite.innerHTML = soEsteMes
+      ? 'Reservas abertas somente para <strong>este mês</strong>.'
+      : `Reservas abertas até <strong>${escapar(mesAnoTexto(lim))}</strong>.`;
+  }
+
   function renderTudo() {
+    renderLimite();
     renderCalendario();
     renderProximas();
     renderFeriadosMes();

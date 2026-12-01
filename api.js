@@ -68,7 +68,8 @@
       try { await m.req('POST', '/auth/logout'); } catch { /* ignora */ }
       m.token.apagar();
     },
-    listarReservas: async () => (await m.req('GET', '/reservas')).reservas || [],
+    /** -> { reservas, mesesAntecedencia, limite: 'AAAA-MM-DD', hoje } */
+    listarReservas: () => m.req('GET', '/reservas'),
     reservar: (data) => m.req('POST', '/reservas', { data }),
     cancelar: (id) => m.req('DELETE', `/reservas/${encodeURIComponent(id)}`),
   };
@@ -91,6 +92,8 @@
     definirStatus: (id, status) => a.req('POST', `/admin/moradores/${encodeURIComponent(id)}/status`, { status }),
     excluir: (id) => a.req('DELETE', `/admin/moradores/${encodeURIComponent(id)}`),
     trocarSenha: (atual, nova) => a.req('POST', '/admin/senha', { atual, nova }),
+    lerConfig: () => a.req('GET', '/admin/config'),
+    salvarConfig: (mesesAntecedencia) => a.req('POST', '/admin/config', { mesesAntecedencia }),
   };
 
   global.DeckApi = { API_URL, ErroApi, Morador, Admin };

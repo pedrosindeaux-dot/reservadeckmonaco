@@ -38,4 +38,11 @@ CREATE TABLE IF NOT EXISTS reservas (
 );
 CREATE INDEX IF NOT EXISTS idx_reservas_apto ON reservas (apartamento, data);
 
+-- Configurações ajustáveis pelo administrador (ex.: meses_antecedencia = 0..12)
+CREATE TABLE IF NOT EXISTS config (
+  chave  TEXT PRIMARY KEY,
+  valor  TEXT NOT NULL
+);
+INSERT OR IGNORE INTO config (chave, valor) VALUES ('meses_antecedencia', '12');
+
 -- O administrador inicial é inserido à parte (hash gerado fora do repositório público).

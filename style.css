@@ -593,3 +593,27 @@ body.carregando-app #tela-acesso, body.carregando-app #app { display: none; }
   .resumo__item { padding: 12px 14px; }
   .resumo__num { font-size: 1.5rem; }
 }
+
+/* ---------- Período de reservas ---------- */
+.aviso-limite {
+  margin: -4px 0 14px; text-align: center; font-size: .85rem; color: var(--texto-suave);
+  background: var(--mar-claro); border-radius: 10px; padding: 7px 10px;
+}
+.aviso-limite strong { color: var(--mar); text-transform: capitalize; }
+.config-periodo { display: grid; grid-template-columns: 1fr auto; gap: 16px; align-items: end; }
+.config-periodo__texto h2 { margin: 0 0 4px; font-size: 1rem; }
+.config-periodo__texto p { margin: 0; font-size: .85rem; color: var(--texto-suave); }
+.config-periodo__controle { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.select {
+  padding: 10px 36px 10px 14px; border: 1.5px solid var(--linha); border-radius: 12px; background: #fff;
+  font-weight: 600; appearance: none; -webkit-appearance: none; min-width: 230px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 9l6 6 6-6' fill='none' stroke='%235b6b7c' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 10px center; background-size: 18px;
+}
+.select:focus { outline: none; border-color: var(--mar); box-shadow: 0 0 0 4px rgba(14, 124, 134, .15); }
+.config-periodo__previa { grid-column: 1 / -1; margin: 0; font-size: .85rem; padding: 8px 12px; border-radius: 10px; background: var(--mar-claro); color: #0b5f66; }
+.config-periodo__previa--mudou { background: #fff6e5; color: #7a4d07; }
+@media (max-width: 760px) {
+  .config-periodo { grid-template-columns: 1fr; }
+  .config-periodo__controle .select { flex: 1; min-width: 0; }
+}

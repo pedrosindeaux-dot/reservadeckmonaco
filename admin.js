@@ -49,9 +49,14 @@
     senhaNova2: $('#senha-nova2'),
     senhaAlerta: $('#senha-alerta'),
     senhaBtn: $('#senha-btn'),
+
+    formPeriodo: $('#form-periodo'),
+    selMeses: $('#sel-meses'),
+    salvarPeriodo: $('#btn-salvar-periodo'),
+    previaPeriodo: $('#previa-periodo'),
   };
 
-  const estado = { moradores: [], filtro: 'todos', busca: '', acaoPendente: null };
+  const estado = { moradores: [], filtro: 'todos', busca: '', acaoPendente: null, config: null };
 
   /* ---------- Telas ---------- */
   function mostrarTela(qual) {
@@ -65,7 +70,7 @@
   async function entrarNoPainel(usuario) {
     el.usuarioNome.textContent = usuario;
     mostrarTela('app');
-    await carregar();
+    await Promise.all([carregar(), carregarConfig()]);
   }
 
   /* ---------- Login ---------- */
@@ -267,6 +272,62 @@
     if (await executar(p.acao, p.m, el.confirmarBtn)) el.modalConfirmar.close();
   }
 
+  /* ---------- Período de reservas ---------- */
+  const MESES_PT = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+  /** Mês/ano final para N meses à frente, a partir de 'hoje' (AAAA-MM-DD do servidor) */
+  function mesFinal(hoje, n) {
+    const [a, m] = hoje.split('-').map(Number);
+    const idx = (m - 1) + n;
+    return `${MESES_PT[idx % 12]} de ${a + Math.floor(idx / 12)}`;
+  }
+  const rotuloMeses = (n) => n === 0 ? 'Somente o mês atual' : `Mês atual + ${n} ${n === 1 ? 'mês' : 'meses'}`;
+
+  function renderConfig() {
+    const c = estado.config;
+    if (!c) return;
+    el.selMeses.innerHTML = Array.from({ length: c.maximo + 1 }, (_, n) =>
+      `<option value="${n}"${n === c.mesesAntecedencia ? ' selected' : ''}>${rotuloMeses(n)} (até ${mesFinal(c.hoje, n)})</option>`).join('');
+    atualizarPrevia();
+  }
+
+  function atualizarPrevia() {
+    const c = estado.config;
+    const n = Number(el.selMeses.value);
+    const mudou = n !== c.mesesAntecedencia;
+    el.salvarPeriodo.disabled = !mudou;
+    el.previaPeriodo.classList.toggle('config-periodo__previa--mudou', mudou);
+    el.previaPeriodo.textContent = mudou
+      ? `Ao salvar, os moradores poderão reservar até ${mesFinal(c.hoje, n)}.` +
+        (n < c.mesesAntecedencia ? ' Reservas já feitas depois desse mês continuam valendo.' : '')
+      : `Hoje os moradores podem reservar até ${mesFinal(c.hoje, c.mesesAntecedencia)}.`;
+  }
+
+  async function carregarConfig() {
+    try {
+      estado.config = await Admin.lerConfig();
+      renderConfig();
+    } catch (e) {
+      if (e.status !== 401) toast(e.message, 'erro');
+    }
+  }
+
+  async function aoSalvarPeriodo(ev) {
+    ev.preventDefault();
+    const n = Number(el.selMeses.value);
+    carregando(el.salvarPeriodo, true);
+    try {
+      await Admin.salvarConfig(n);
+      estado.config.mesesAntecedencia = n;
+      atualizarPrevia();
+      toast(`Período atualizado: reservas abertas até ${mesFinal(estado.config.hoje, n)}.`, 'sucesso');
+    } catch (e) {
+      toast(e.message, 'erro');
+    } finally {
+      carregando(el.salvarPeriodo, false);
+      atualizarPrevia();
+    }
+  }
+
   /* ---------- Trocar senha ---------- */
   function abrirSenha() {
     el.formSenha.reset();
@@ -303,6 +364,8 @@
     el.formSenha.addEventListener('submit', aoTrocarSenha);
     el.formConfirmar.addEventListener('submit', aoConfirmar);
     el.lista.addEventListener('click', aoClicarLista);
+    el.selMeses.addEventListener('change', atualizarPrevia);
+    el.formPeriodo.addEventListener('submit', aoSalvarPeriodo);
     el.atualizar.addEventListener('click', carregar);
     el.busca.addEventListener('input', () => { estado.busca = el.busca.value.trim(); render(); });
     document.querySelectorAll('[data-filtro]').forEach((b) =>

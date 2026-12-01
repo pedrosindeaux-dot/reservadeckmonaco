@@ -27,6 +27,7 @@ Senha esquecida ou mudança de morador: o administrador **exclui** o cadastro do
 
 ## Segurança
 - Senhas guardadas só como hash (PBKDF2-SHA256 com sal); o telefone só aparece para o administrador.
+- Período de reservas (mês atual até +12 meses) definido pelo administrador no painel.
 - Sessões por token aleatório (morador: 30 dias; administrador: 12 horas).
 - 5 senhas erradas seguidas travam o login daquela conta por 15 minutos.
 - Todas as regras (dias liberados, 15 dias, 1 reserva por data, dono da reserva) são conferidas no servidor.
